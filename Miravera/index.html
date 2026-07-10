@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Miravera</title>
+
+    <link href="https://api.mapbox.com/mapbox-gl-js/v3.15.0/mapbox-gl.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+
+    <style>
+        /* Global resets and baseline styling */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+        }
+
+        /* Hiding default Mapbox branding, logos, and attribution controls */
+        a.mapboxgl-ctrl-logo {
+            display: none !important;
+        }
+
+        .mapboxgl-ctrl.mapboxgl-ctrl-attribution {
+            display: none !important;
+        }
+
+        .mapboxgl-ctrl-bottom-right {
+            display: none !important;
+        }
+
+        /* Enforce fullscreen layout for the map canvas container */
+        #map {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Logo Component: Aligns the branding logo image to the right side of the UI panel */
+        .panel-logo {
+            display: flex;
+            justify-content: flex-end;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .panel-logo img {
+            max-width: 170px;
+            height: auto;
+            display: block;
+        }
+
+        /* Typography sizing rules for headings and subtitles */
+        .panel-title {
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .panel-subtitle {
+            color: rgba(0, 0, 0, 0.9);
+            font-size: 18px;
+            margin-bottom: 18px;
+        }
+
+        /* Mapbox Popup Overrides: Restricts dimensions and provides clean spacing */
+        .mapboxgl-popup-content {
+            padding: 12px;
+            border-radius: 6px;
+            max-width: 220px;
+        }
+
+        /* Floating Sidebar Control Panel: Positioned absolutely over the upper right of the map viewport */
+        .parklinks-panel {
+            position: absolute;
+            right: 50px;
+            top: 10px;
+            width: 430px;
+            background: rgba(255, 255, 255, .92);
+            padding: 18px;
+            border-radius: 7px;
+            z-index: 20;
+            display: block;
+            box-shadow: 4px 6px 12px 0px rgba(0, 0, 0, 0.25);
+        }
+
+        .layers-title {
+            color: #7c879b;
+            font-weight: bold;
+            margin-bottom: 12px;
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+
+        /* Sidebar Accordion Layout: Rules for container boundaries and flex item alignment */
+        .category {
+            background: white;
+            border-radius: 1px;
+            padding: 20px;
+            margin-bottom: 14px;
+            box-shadow: inset 0 0 0 1px #ddd;
+        }
+
+        .category-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+        }
+
+        .category-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .category-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        /* Icon Font Variable Settings for configuring weight, fill state, and optical sizing */
+        .category-icon .material-symbols-outlined {
+            font-size: 32px;
+            color: #14161A;
+            font-variation-settings:
+                'FILL' 0,
+                'wght' 300,
+                'GRAD' 0,
+                'opsz' 24;
+        }
+
+        .category-title {
+            font-weight: bold;
+            font-size: 16px;
+            color: #14161A;
+            font-family: 'Trajan Pro', serif;
+        }
+
+        .category-sub {
+            color: #14161A;
+            font-size: 14px;
+            font-family: 'inter',sans-serif; 
+        }
+
+        /* Dropdown Animation Controls: Handles smooth expansion/collapse via heights and opacities */
+        .dropdown {
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+            margin-top: 0;
+            padding-top: 0;
+            border-top: 1px solid transparent;
+            transition:
+                max-height .35s ease,
+                opacity .25s ease,
+                margin-top .25s ease,
+                padding-top .25s ease;
+        }
+
+        /* Trigger state layout rule when a menu category element holds the '.active' modifier class */
+        .category.active .dropdown {
+            max-height: 300px; /* Adjust if child items exceed this container layout limit */
+            opacity: 1;
+            margin-top: 16px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+        }
+
+        .dropdown button {
+            width: 100%;
+            border: none;
+            background: #ffffff;
+            padding: 14px;
+            text-align: left;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .dropdown button:hover {
+            color: #035855;
+        }
+
+        /* Readout UI Element: Displays target names and routing distance tracking data at screen-bottom center */
+        .distance-box {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            background: white;
+            padding: 14px 24px;
+            border-radius: 3%;
+            font-weight: bold;
+            color: #035855;
+            font-family: 'inter', sans-serif;
+        }
+
+        /* Responsive Media Queries: Adapts sidebar layouts to mobile display boundaries */
+        @media (max-width: 768px) {
+            .ui-panel {
+                left: 12px;
+                right: 12px;
+                top: 12px;
+                width: auto;
+                max-height: 75vh;
+                padding: 14px;
+            }
+            .panel-title {
+                font-size: 29px;
+            }
+            .mall-button {
+                font-size: 13px;
+                padding: 13px 14px;
+            }
+        }
+
+        /* Floating interaction layer element: Follows mouse cursor coordinates on mesh intersections */
+        #modelTooltip {
+            position: absolute;
+            display: none;
+            background: white;
+            color: #F07725;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 999;
+            box-shadow: 0 4px 15px rgba(0,0,0,.2);
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="parklinksPanel" class="parklinks-panel">
+    
+    <div class="category">
+        <div class="category-header" onclick="toggleDropdown(this)">
+            <div class="category-left">
+                <div class="category-icon">
+                    <span class="material-symbols-outlined">apartment</span>
+                </div>
+                <div>
+                    <div class="category-title">ACCESSIBILITY AND INFRASTRUCTURE</div>
+                    <div class="category-sub">6 Landmarks</div>
+                </div>
+            </div>
+            <div class="region-arrow">▼</div>
+        </div>
+
+        <div class="dropdown" id="competitorsDropdown">
+            <button onclick="routeFromLocation('MRT 7 - San Jose Del Monte Station',[121.075150,14.783961],'#035855')">MRT 7 - San Jose Del Monte Station</button>
+            <button onclick="routeFromLocation('NLEX Balintawak Toll Plaza',[121.00036,14.67861],'#035855')">NLEX Balintawak Toll Plaza</button>
+            <button onclick="routeFromLocation('New Manila International Airport',[120.87698,14.73703],'#035855')">New Manila International Airport</button>
+            <button onclick="routeFromLocation('La Mesa Watershed',[121.09841,14.74523],'#035855')">La Mesa Watershed</button>
+            <button onclick="routeFromLocation('Healthway QualiMed Hospital San Jose Del Monte',[121.07699,14.78844],'#035855')">Healthway QualiMed Hospital San Jose Del Monte</button>
+            <button onclick="routeFromLocation('Grace Medical Center',[121.06823,14.806],'#035855')">Grace Medical Center</button>
+        </div>
+    </div>
+
+    <div class="category">
+        <div class="category-header" onclick="toggleDropdown(this)">
+            <div class="category-left">
+                <div class="category-icon">
+                    <span class="material-symbols-outlined">route</span>
+                </div>
+                <div>
+                    <div class="category-title">HIGHWAYS</div>
+                    <div class="category-sub">2 Landmarks</div>
+                </div>
+            </div>
+            <div class="region-arrow">▼</div>
+        </div>
+
+        <div class="dropdown" id="highwayDropdown">
+            <button onclick="highlightHighway('Quirino Highway')">Quirino Highway</button>
+            <button onclick="highlightHighway('R-7')">R-7</button>
+        </div>
+    </div>
+
+    <div class="category">
+        <div class="category-header" onclick="toggleDropdown(this)">
+            <div class="category-left">
+                <div class="category-icon">
+                    <span class="material-symbols-outlined">business_center</span>
+                </div>
+                <div>
+                    <div class="category-title">INSTITUTIONS</div>
+                    <div class="category-sub">3 Landmarks</div>
+                </div>
+            </div>
+            <div class="region-arrow">▼</div>
+        </div>
+
+        <div class="dropdown" id="businessDropdown">
+            <button onclick="routeFromLocation('STI Academic Center San Jose Del Monte',[121.07446,14.77882],'#035855')">STI Academic Center San Jose Del Monte</button>
+            <button onclick="routeFromLocation('Colegio San Agustin-Bulacan',[121.0797,14.78594],'#035855')">Colegio San Agustin-Bulacan</button>
+            <button onclick="routeFromLocation('College of Saint Anthony',[121.07283,14.79638],'#035855')">College of Saint Anthony</button>
+        </div>
+    </div>
+
+    <div class="category">
+        <div class="category-header" onclick="toggleDropdown(this)">
+            <div class="category-left">
+                <div class="category-icon">
+                    <span class="material-symbols-outlined">home</span>
+                </div>
+                <div>
+                    <div class="category-title">RETAILS</div>
+                    <div class="category-sub">6 Landmarks</div>
+                </div>
+            </div>
+            <div class="region-arrow">▼</div>
+        </div>
+
+        <div class="dropdown" id="residentialDropdown">
+            <button onclick="routeFromLocation('WalterMart Altaraza',[121.07473,14.77807],'#035855')">WalterMart Altaraza</button>
+            <button onclick="routeFromLocation('Starmall - San Jose del Monte',[121.0717,14.81494],'#035855')">Starmall - San Jose del Monte</button>
+            <button onclick="routeFromLocation('Ayala Malls Fairview Terraces',[121.06015,14.73638],'#035855')">Ayala Malls Fairview Terraces</button>
+            <button onclick="routeFromLocation('SM City San Jose del Monte',[121.0751,14.78649],'#035855')">SM City San Jose del Monte</button>
+            <button onclick="routeFromLocation('SM City Fairview',[121.0579,14.73459],'#035855')">SM City Fairview</button>
+            <button onclick="routeFromLocation('Robinsons Novaliches',[121.0565,14.73625],'#035855')">Robinsons Novaliches</button>
+        </div>
+    </div>
+</div>
+
+<div id="map"></div>
+<div class="distance-box" id="distanceBox" style="display:none;">
+    Select a location
+</div>
+
+<script src="https://unpkg.com/three@0.126.1/build/three.min.js"></script>
+<script src="https://unpkg.com/three@0.126.1/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.15.0/mapbox-gl.js"></script>
+
+<script>
+    // Security Access Configurations for using Mapbox Tilesets API API Services
+    mapboxgl.accessToken = 'ADD TOKEN HERE';
+
+    // The destination/anchor focal point array [Longitude, Latitude]
+    const MIRAVERA = [121.075495, 14.779832];
+
+    // Static Multi-Line GeoJSON geometry database providing coordinate trajectories for custom highlighted roadways
+    const highwaysGeojson = {
+        type: "FeatureCollection",
+        features: [
+            {
+                type: "Feature",
+                properties: { name: "Quirino Highway" },
+                geometry: {
+                    type: "LineString",
+                    coordinates: [
+                        [121.0747609, 14.7867384], [121.07472, 14.7858779], [121.0747635, 14.7846955],
+                        [121.0745033, 14.7837464], [121.0747153, 14.7829485], [121.074228, 14.7817657],
+                        [121.0739589, 14.7801834], [121.0740395, 14.7794218], [121.0745054, 14.7779694],
+                        [121.0748288, 14.7776087], [121.0761245, 14.7756858], [121.0773453, 14.7751198],
+                        [121.0775285, 14.77462],   [121.0773236, 14.7736127], [121.0773553, 14.7736127],
+                        [121.0779261, 14.7724754], [121.0778754, 14.7720378], [121.077798, 14.7715661],
+                        [121.0779963, 14.7711334], [121.0783776, 14.770996],   [121.0813384, 14.768199],
+                        [121.0820744, 14.7678953], [121.0839091, 14.7674463], [121.0842799, 14.7670684],
+                        [121.0864889, 14.7634253], [121.0866045, 14.7607332], [121.0864467, 14.7600571],
+                        [121.0850848, 14.7558258], [121.0847135, 14.7516279], [121.0823516, 14.7481561],
+                        [121.0806005, 14.7462922], [121.0783826, 14.7454815], [121.0780186, 14.7450674],
+                        [121.0779139, 14.7441129], [121.0779031, 14.7428799], [121.0776431, 14.742192],
+                        [121.0760944, 14.741651],   [121.0744195, 14.7394103], [121.0724175, 14.7377907],
+                        [121.0711738, 14.7371292], [121.069474, 14.7355349],   [121.0600423, 14.7352963],
+                        [121.0580071, 14.7352445], [121.055664, 14.7344662],   [121.0507023, 14.7330397],
+                        [121.0485544, 14.7314252], [121.0468908, 14.7310635], [121.0453425, 14.7307939],
+                        [121.0448053, 14.7305705]
+                    ]
+                }
+            },
+            {
+                type: "Feature",
+                properties: { name: "R-7" },
+                geometry: {
+                    type: "LineString",
+                    coordinates: [
+                        [121.0472378, 14.7310232], [121.0474109, 14.7269639], [121.0483781, 14.7256288],
+                        [121.0637168, 14.7075418], [121.0648528, 14.7064538], [121.0706484, 14.7063071],
+                        [121.074938, 14.705052],   [121.081929, 14.7049091],  [121.0838914, 14.7042939],
+                        [121.0860396, 14.7021274], [121.0872934, 14.6991009], [121.087295, 14.6879759],
+                        [121.0855837, 14.6832375], [121.0818516, 14.6758815], [121.0787129, 14.6713836],
+                        [121.0751091, 14.6683162], [121.0514842, 14.6528552], [121.0514766, 14.6527555]
+                    ]
+                }
+            }
+        ]
+    };
+
+    // Instantiate and configure the Mapbox map context object
+    const map = new mapboxgl.Map({
+        container: 'map',
+        style: 'mapbox://styles/object360/cmrbvl9d6001y01qv8ogkec40', // Custom canvas layer theme definition
+        center: [121.076623, 14.779935], // Initial placement view coordinate setup
+        zoom: 16.5,
+        minZoom: 11.5,
+        maxZoom: 20,
+        pitch: 65,      // Formats pseudo-3D viewpoint angle viewing horizons
+        bearing: -20    // Controls overall compass rotation angle orientation
+    });
+
+    // Constrains maximum outer perimeter bounds map navigation limits
+    map.setMaxBounds([
+        [120.85, 14.45],
+        [121.35, 15.05]
+    ]);
+
+    // Force rigid orientation locks by blocking manual view adjustments
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+
+    // Create a base HTML Anchor pin reference representation tracking Miravera coordinates
+    let miraveraMarker = new mapboxgl.Marker({ color: "#035855" })
+        .setLngLat(MIRAVERA)
+        .setPopup(
+            new mapboxgl.Popup({ offset: 25 })
+                .setHTML("<strong>Miravera</strong>")
+        );
+
+    /**
+     * FUNCTION: toggleRegion
+     * Legacy function scope attachment intended to toggle element expansion.
+     * Note: Current markup structure is actively utilizing the toggleDropdown() handler below.
+     */
+    window.toggleRegion = function(element) {
+        element.parentElement.classList.toggle('active');
+    };
+
+    /**
+     * FUNCTION: flyToMall
+     * Re-centers camera view space positions cleanly over specified coordinates matching choice strings.
+     * @param {string} name - Selected mall lookup key value.
+     * @param {HTMLElement} button - Dom node element receiving selected visual classes modifications.
+     */
+    window.flyToMall = function(name, button) {
+        const panel = document.getElementById("parklinksPanel");
+        const distanceBox = document.getElementById("distanceBox");
+
+        panel.style.display = "block";
+        distanceBox.style.display = "none";
+        distanceBox.innerHTML = "";
+
+        clearHighway(); // Clears any road filters out of runtime memory states
+
+        // Strip previous data layer line features from execution trees
+        if (map.getLayer('route')) map.removeLayer('route');
+        if (map.getSource('route')) map.removeSource('route');
+
+        const coords = malls[name]; // Note: Ensure variable object tracking "malls" is initialized globally
+        if (!coords) return;
+
+        document.querySelectorAll('.mall-button').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        button.classList.add('active');
+
+        // Execute fluid animate camera sweep transitions
+        map.flyTo({
+            center: coords,
+            zoom: 17,
+            pitch: 70,
+            bearing: -20,
+            duration: 2500
+        });
+    };
+
+    // Tracking markers and engine dependencies handles
+    let startMarker = null;
+    let destinationMarker = null;
+    let parklinksModel = null;
+    let parklinksLayer = null;
+
+    // Spatial vector mapping math components used for pinpoint mouse object clicks tracking inside canvas structures
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const tooltip = document.getElementById("modelTooltip");
+
+    /**
+     * FUNCTION: clearHighway
+     * Resets geojson visualization feature filter stacks back to null arrays.
+     */
+    function clearHighway() {
+        if (map.getLayer('highway-highlight')) {
+            map.setFilter('highway-highlight', ['==', ['get', 'name'], '']);
+        }
+    }
+
+    /**
+     * FUNCTION: routeFromLocation
+     * Async routine querying the Mapbox Directions API for optimized driving geometry routes.
+     * Plots structural runtime vector paths tracking intervals between start selection points and target center endpoints.
+     * @param {string} name - Explicit landmark location identifier string text.
+     * @param {Array} startCoords - Precise [longitude, latitude] matching current location input.
+     * @param {string} markerColor - Hexadecimal format style settings passing colors dynamically.
+     */
+    window.routeFromLocation = async function(name, startCoords, markerColor) {
+        clearHighway(); // Strip any road highlighting lines out of active frame rendering stacks
+
+        // Ensure active route visual rendering arrays get stripped down fully before reconstructing layers
+        if (map.getLayer('route')) map.removeLayer('route');
+        if (map.getSource('route')) map.removeSource('route');
+
+        // Delete active starting markers to free visual layer configurations safely
+        if (startMarker) {
+            startMarker.remove();
+            startMarker = null;
+        }
+
+        if (destinationMarker) {
+            destinationMarker.remove();
+            destinationMarker = null;
+        }
+
+        // Draw and update placement flags tracking designated starting nodes
+        startMarker = new mapboxgl.Marker({ color: markerColor })
+            .setLngLat(startCoords)
+            .addTo(map);
+
+        const destination = MIRAVERA;
+        
+        // Assemble endpoint network URLs targeting remote engine computing clusters passing configuration parameters
+        const url = `https://api.mapbox.com/directions/v5/mapbox/driving/` +
+                    `${startCoords[0]},${startCoords[1]};` +
+                    `${MIRAVERA[0]},${MIRAVERA[1]}` +
+                    `?geometries=geojson&access_token=${mapboxgl.accessToken}`;
+
+        // Asynchronously call Mapbox routing backend endpoints
+        const response = await fetch(url);
+        const data = await response.json();
+        const route = data.routes[0].geometry; // Extract path spatial tracking lists 
+
+        // Append explicit source objects into rendering context engine trees
+        map.addSource('route', {
+            type: 'geojson',
+            data: {
+                type: 'Feature',
+                geometry: route
+            }
+        });
+
+        // Compute direct metrics parsing length data units out from raw response float strings safely
+        const distance = (data.routes[0].distance / 1000).toFixed(2);
+
+        destinationMarker = new mapboxgl.Marker({ color: "#035855" })
+            .setLngLat(MIRAVERA)
+            .addTo(map);
+
+        if (miraveraMarker && !miraveraMarker.getElement().parentNode) {
+            miraveraMarker.addTo(map);
+        }
+
+        // Add visual vector path layer directly over map assets
+        map.addLayer({
+            id: 'route',
+            type: 'line',
+            source: 'route',
+            layout: {
+                'line-join': 'round',
+                'line-cap': 'round'
+            },
+            paint: {
+                'line-color': '#035855',
+                'line-width': 6
+            }
+        });
+
+        // Toggle visibility controls on the textual metric information indicator UI component block
+        const distanceBox = document.getElementById('distanceBox');
+        distanceBox.style.display = 'block';
+        distanceBox.innerHTML = `${name} → ${distance} KM`;
+
+        // Scale camera viewing dimensions boundaries dynamically to safely contain the route
+        const bounds = new mapboxgl.LngLatBounds();
+        route.coordinates.forEach(coord => {
+            bounds.extend(coord);
+        });
+
+        map.fitBounds(bounds, {
+            padding: 120,
+            pitch: 45,
+            bearing: -20,
+            duration: 2000
+        });
+    };
+
+    let heatmapVisible = false;
+
+    /**
+     * FUNCTION: toggleDropdown
+     * UI Accordion Interface Controller.
+     * Manages sidebar dropdown states, collapsing open instances when fresh header selections are clicked.
+     * @param {HTMLElement} header - Target DOM wrapper element triggered by click actions.
+     */
+    function toggleDropdown(header) {
+        const category = header.closest('.category');
+
+        // Loop over sibling layout rows closing out active flags to preserve singular stack views
+        document.querySelectorAll('.category').forEach(cat => {
+            if (cat !== category) {
+                cat.classList.remove('active');
+            }
+        });
+
+        category.classList.toggle('active');
+    }
+
+    /**
+     * EVENT HANDLER: map.on('style.load')
+     * Main map initialization life cycle hook. Fires immediately after core web canvas templates download successfully.
+     * Safe entry window to perform append actions tracking layers and geometric feature insertions.
+     */
+    map.on('style.load', () => {
+        // Link geographic baseline path features data structures to map environment tracking definitions
+        map.addSource('highways', {
+            type: 'geojson',
+            data: highwaysGeojson
+        });
+
+        // Generate line formatting properties used specifically during highlighted road lookups
+        map.addLayer({
+            id: 'highway-highlight',
+            type: 'line',
+            source: 'highways',
+            paint: {
+                'line-color': '#035855',
+                'line-width': 8
+            },
+            filter: ['==', ['get', 'name'], ''] // Initializes with an empty query filter block to hide paths initially
+        });
+
+        addParklinksModel(); // Method execution hook placeholder for parsing 3D file formats safely
+    });
+
+    /**
+     * FUNCTION: highlightHighway
+     * Isolates a named roadway item from vector tracking arrays, styles it, and smooth pans camera view ports around it.
+     * @param {string} name - Designated roadway text reference match string (e.g., 'Quirino Highway').
+     */
+    window.highlightHighway = function(name) {
+        if (miraveraMarker && miraveraMarker.getElement().parentNode) {
+            miraveraMarker.remove();
+        }
+
+        // Clean out rendering channels
+        if (map.getLayer('route')) map.removeLayer('route');
+        if (map.getSource('route')) map.removeSource('route');
+
+        if (startMarker) {
+            startMarker.remove();
+            startMarker = null;
+        }
+
+        if (destinationMarker) {
+            destinationMarker.remove();
+            destinationMarker = null;
+        }
+
+        // Match asset targets within geojson structure properties strings to activate line rendering paths
+        map.setFilter('highway-highlight', ['==', ['get', 'name'], name]);
+
+        const feature = highwaysGeojson.features.find(f => f.properties.name === name);
+        if (!feature) return;
+
+        // Loop over the points tracking path bounds limits
+        const bounds = new mapboxgl.LngLatBounds();
+        feature.geometry.coordinates.forEach(coord => {
+            bounds.extend(coord);
+        });
+
+        // Adjust perspective views, pushing padding off dynamically to avoid obscuring layouts beneath UI menus
+        map.fitBounds(bounds, {
+            padding: {
+                top: 120,
+                bottom: 120,
+                left: 120,
+                right: 450 // Leaves spacing margin clear for right floating panels layouts
+            },
+            pitch: 0,
+            bearing: 0,
+            duration: 2200
+        });
+
+        const distanceBox = document.getElementById('distanceBox');
+        distanceBox.style.display = 'block';
+        distanceBox.innerHTML = name;
+    };
+
+    /**
+     * ASYNCHRONOUS RESOURCE GENERATOR: map.loadImage
+     * Imports custom branding images assets from remote directories to render unique vector node icons over the map.
+     */
+    map.loadImage(
+        './miravera-logo.png',
+        (error, image) => {
+            if (error) throw error;
+            if (!map.hasImage('parklinks-hotspot')) {
+                map.addImage('parklinks-hotspot', image); // Registers graphic textures file allocations into workspace frames
+            }
+
+            // Define geometric points tracking placement markers locations configurations
+            map.addSource('parklinks-hotspot-source', {
+                type: 'geojson',
+                data: {
+                    type: 'FeatureCollection',
+                    features: [
+                        {
+                            type: 'Feature',
+                            geometry: {
+                                type: 'Point',
+                                coordinates: [121.075958, 14.780881]
+                            }
+                        }
+                    ]
+                }
+            });
+
+            // Creates actual visual presentation formatting configurations detailing layout scale properties definitions
+            map.addLayer({
+                id: 'parklinks-hotspot-layer',
+                type: 'symbol',
+                source: 'parklinks-hotspot-source',
+                minzoom: 10,
+                layout: {
+                    'icon-image': 'parklinks-hotspot',
+                    'icon-size': 0.06,
+                    'icon-rotate': 180,
+                    'icon-anchor': 'center',
+                    'icon-allow-overlap': false,
+                    'icon-ignore-placement': false
+                }
+            });
+        }
+    ); 
+
+    /**
+     * LAYER DEFINITION: 3D BUILDINGS
+     * Leverages default composite OpenStreetMap vector tile data structures to extrude wireframe block elevations.
+     * Note: For strict implementation environments, relocate this declaration safely inside a map style hook.
+     */
+    map.addLayer({
+        id: '3d-buildings',
+        source: 'composite',
+        'source-layer': 'building',
+        filter: ['==', 'extrude', 'true'],
+        type: 'fill-extrusion',
+        minzoom: 15,
+        paint: {
+            'fill-extrusion-color': '#888',
+            'fill-extrusion-height': ['get', 'height'], // Read out raw calculated building meter integers from metadata records
+            'fill-extrusion-base': ['get', 'min_height'],
+            'fill-extrusion-opacity': 0.5
+        }
+    });
+</script>
+
+</body>
+</html>
